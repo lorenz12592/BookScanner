@@ -87,7 +87,8 @@ object TextCleaner {
                 val text = a.rows[idx].text
                 val n = numberInHeader(text) ?: continue
                 val words = wordsIn(text)
-                if (words <= 4 || (words <= 6 && idx in a.isolated)) {
+                val outer = idx == 0 || idx == a.rows.lastIndex
+                if ((words <= 4 && (outer || idx in a.isolated)) || (words <= 6 && idx in a.isolated)) {
                     removed[i].add(idx)
                     if (printed[i] == null) printed[i] = n
                 }
@@ -129,13 +130,15 @@ object TextCleaner {
             val p = printed[i]
             var ok = false
             if (p != null) {
-                val prevMatches = i > 0 && printed[i - 1] == p - 1
-                val nextMatches = i < n - 1 && printed[i + 1] == p + 1
-                val nextContradicts = i < n - 1 && printed[i + 1] != null && printed[i + 1] != p + 1
                 val l = last
-                ok = prevMatches || nextMatches ||
-                    (l != null && p > l && p <= l + 30) ||
-                    (l == null && !nextContradicts)
+                // the next one or two pages must agree, so a single misread can't jump the count
+                val confirmed = (i + 1 < n && printed[i + 1] == p + 1) || (i + 2 < n && printed[i + 2] == p + 2)
+                val nextContradicts = i < n - 1 && printed[i + 1] != null && printed[i + 1] != p + 1
+                ok = if (l == null) {
+                    confirmed || !nextContradicts
+                } else {
+                    p == l + 1 || (p > l && p <= l + 40 && confirmed)
+                }
             }
             val l = last
             labels[i] = if (ok) p else l?.plus(1)
@@ -182,17 +185,17 @@ object TextCleaner {
             // a page number, repeat on nearby pages, or are short + isolated + numbered
             candidates.add(0)
             if (gapAfter(0) > big) isolated.add(0)
-            if (rows.size >= 5 && gapAfter(0) > big && gapAfter(1) > big) {
+            if (rows.size >= 5) {
                 candidates.add(1)
-                isolated.add(1)
+                if (gapAfter(1) > big) isolated.add(1)
             }
             val l = rows.lastIndex
             if (l !in candidates) {
                 candidates.add(l)
                 if (gapBefore(l) > big) isolated.add(l)
-                if (rows.size >= 5 && gapBefore(l) > big && (l - 1) !in candidates && gapBefore(l - 1) > big) {
+                if (rows.size >= 5 && (l - 1) !in candidates) {
                     candidates.add(l - 1)
-                    isolated.add(l - 1)
+                    if (gapBefore(l - 1) > big) isolated.add(l - 1)
                 }
             }
         } else {
@@ -252,7 +255,8 @@ object TextCleaner {
         }
     }
 
-    private fun wordsIn(text: String): Int = text.trim().split(WHITESPACE).size
+    /** Words with a letter or digit ("Skrivnost Srži l · 41" -> 4). */
+    private fun wordsIn(text: String): Int = text.trim().split(WHITESPACE).count { w -> w.any { it.isLetterOrDigit() } }
 
     private fun buildParagraphs(a: Analyzed, removed: Set<Int>): List<String> {
         val body = a.rows.filterIndexed { i, _ -> i !in removed }

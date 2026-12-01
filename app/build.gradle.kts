@@ -11,8 +11,8 @@ android {
         applicationId = "com.bookscanner.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // One fixed key in the project, so every new APK installs as an update
