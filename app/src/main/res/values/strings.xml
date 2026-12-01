@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Book Scanner</string>
-    <string name="book_name_hint">Book / document name</string>
+    <string name="book_name_hint">Book title</string>
+    <string name="tagline">Pages straight into Word</string>
+    <string name="new_book">NEW BOOK</string>
     <string name="start_scanning">Start scanning</string>
-    <string name="existing_docs">Continue an existing document</string>
-    <string name="no_docs">No documents yet</string>
+    <string name="existing_docs">Your books</string>
+    <string name="no_docs">No books yet.\nScan your first page and it shows up here.</string>
     <string name="undo">Undo</string>
     <string name="finish">Finish</string>
     <string name="pause">Pause</string>

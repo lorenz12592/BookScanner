@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#2E5E4E</color>
-    <color name="brand_light">#E3EFE9</color>
-    <color name="overlay">#99000000</color>
+    <!-- Dark + purple -->
+    <color name="bg">#FF0F0B16</color>
+    <color name="surface">#FF1B1526</color>
+    <color name="surface_high">#FF241C33</color>
+    <color name="outline">#FF3A3050</color>
+    <color name="purple">#FF8B5CF6</color>
+    <color name="purple_light">#FFC4B5FD</color>
+    <color name="purple_deep">#FF3B2A5C</color>
+    <color name="text">#FFF4F1FA</color>
+    <color name="text_dim">#FFA79FB8</color>
+    <color name="brand">#FF8B5CF6</color>
+    <color name="overlay">#B30F0B16</color>
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
 </resources>

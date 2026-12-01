@@ -2,11 +2,14 @@ package com.bookscanner.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.TextView
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -32,10 +35,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fileNamePreview: TextView
     private lateinit var projectList: ListView
     private lateinit var emptyText: TextView
+    private lateinit var bookCount: TextView
     private var projects: List<Project> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = ProjectStore(this)
@@ -44,6 +51,7 @@ class MainActivity : AppCompatActivity() {
         fileNamePreview = findViewById(R.id.fileNamePreview)
         projectList = findViewById(R.id.projectList)
         emptyText = findViewById(R.id.emptyText)
+        bookCount = findViewById(R.id.bookCount)
 
         val base = (20 * resources.displayMetrics.density).toInt()
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
@@ -107,11 +115,8 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) { store.list() }
             projects = list
-            val df = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-            val labels = list.map { p ->
-                "${p.name}\n${p.pages.size} pages · ${df.format(Date(p.updatedAt))}"
-            }
-            projectList.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1, labels)
+            projectList.adapter = BookAdapter(list)
+            bookCount.text = if (list.isEmpty()) "" else "${list.size}"
             emptyText.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
         }
     }
@@ -156,5 +161,24 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private inner class BookAdapter(private val items: List<Project>) : BaseAdapter() {
+        private val df = DateFormat.getDateInstance(DateFormat.MEDIUM)
+
+        override fun getCount() = items.size
+        override fun getItem(position: Int) = items[position]
+        override fun getItemId(position: Int) = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val v = convertView ?: LayoutInflater.from(parent.context).inflate(R.layout.item_book, parent, false)
+            val p = items[position]
+            v.findViewById<TextView>(R.id.bookInitial).text =
+                p.name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "B"
+            v.findViewById<TextView>(R.id.bookName).text = p.name
+            val pages = if (p.pages.size == 1) "1 page" else "${p.pages.size} pages"
+            v.findViewById<TextView>(R.id.bookMeta).text = "$pages \u00B7 ${df.format(Date(p.updatedAt))}"
+            return v
+        }
     }
 }
