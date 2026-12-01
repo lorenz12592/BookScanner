@@ -13,12 +13,18 @@ import com.bookscanner.app.store.ProjectStore
 object DocActions {
 
     fun open(activity: Activity, store: ProjectStore, p: Project) {
-        val uri = store.shareUri(p)
+        val uri = store.openUri(p)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, DocxWriter.MIME)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             activity.startActivity(intent)
+        } catch (e: SecurityException) {
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(store.shareUri(p), DocxWriter.MIME)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(
                 activity,
@@ -29,7 +35,7 @@ object DocActions {
     }
 
     fun share(activity: Activity, store: ProjectStore, p: Project) {
-        val uri = store.shareUri(p)
+        val uri = store.openUri(p)
         val send = Intent(Intent.ACTION_SEND)
             .setType(DocxWriter.MIME)
             .putExtra(Intent.EXTRA_STREAM, uri)

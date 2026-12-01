@@ -192,6 +192,9 @@ class ProjectStore(private val context: Context) {
         return ExportResult(clean, local, uri)
     }
 
+    /** The real file in Downloads/BookScanner (always fresh in Word); app copy as fallback. */
+    fun openUri(p: Project): Uri = p.publicUri?.let { Uri.parse(it) } ?: shareUri(p)
+
     /** content:// Uri other apps (Word, Gmail, ...) can open. */
     fun shareUri(p: Project): Uri =
         FileProvider.getUriForFile(context, context.packageName + ".files", localDocx(p))
