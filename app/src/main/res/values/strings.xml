@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Book Scanner</string>
+    <string name="book_name_hint">Book / document name</string>
+    <string name="start_scanning">Start scanning</string>
+    <string name="existing_docs">Continue an existing document</string>
+    <string name="no_docs">No documents yet</string>
+    <string name="undo">Undo</string>
+    <string name="finish">Finish</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="light">Light</string>
+    <string name="snap">Snap</string>
+    <string name="last_page">Last captured page</string>
+</resources>
