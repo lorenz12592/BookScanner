@@ -1,5 +1,8 @@
 package com.bookscanner.app.text
 
+import com.bookscanner.app.ocr.SplitDecision
+import com.bookscanner.app.ocr.SpreadSplitter
+import com.bookscanner.app.ocr.WordBox
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -31,6 +34,7 @@ object TextCleaner {
     private class Analyzed(
         val rows: List<Row>,
         val candidates: List<Int>,
+        val isolated: Set<Int>,
         val lineHeight: Float,
     )
 
@@ -71,6 +75,21 @@ object TextCleaner {
                 if (repeated) {
                     removed[i].add(idx)
                     if (printed[i] == null) printed[i] = numberInHeader(analyzed[i].rows[idx].text)
+                }
+            }
+        }
+
+        // 2b. Short isolated header/footer line with a page number at its edge
+        //     ("Skrivnost Srži 1 · 5", "6 JAKOB KONDA", "l· 27") even if it doesn't repeat.
+        analyzed.forEachIndexed { i, a ->
+            for (idx in a.candidates) {
+                if (idx in removed[i]) continue
+                val text = a.rows[idx].text
+                val n = numberInHeader(text) ?: continue
+                val words = wordsIn(text)
+                if (words <= 4 || (words <= 6 && idx in a.isolated)) {
+                    removed[i].add(idx)
+                    if (printed[i] == null) printed[i] = n
                 }
             }
         }
@@ -144,10 +163,11 @@ object TextCleaner {
     // ---------------------------------------------------------------- analysis
 
     private fun analyze(page: RawPage): Analyzed {
-        val lines = page.lines.filter { it.text.isNotBlank() && it.bottom > it.top }
-        val rows = groupRows(lines)
+        val lines = columnOrder(page.lines.filter { it.text.isNotBlank() && it.bottom > it.top }, page.width)
+        val rows = lines.flatMap { groupRows(it) }
         val lh = median(rows.map { it.height }) ?: 0f
         val candidates = mutableListOf<Int>()
+        val isolated = mutableSetOf<Int>()
 
         if (rows.size >= 3) {
             // typical gap between body lines: ignore the first and last gap (possible header/footer)
@@ -158,19 +178,46 @@ object TextCleaner {
             fun gapAfter(i: Int) = rows[i + 1].top - rows[i].bottom
             fun gapBefore(i: Int) = rows[i].top - rows[i - 1].bottom
 
-            if (gapAfter(0) > big || pureNumberOf(rows[0].text) != null) {
-                candidates.add(0)
-                if (rows.size >= 5 && gapAfter(1) > big) candidates.add(1)
+            // first and last row are always checked; removed only if they look like
+            // a page number, repeat on nearby pages, or are short + isolated + numbered
+            candidates.add(0)
+            if (gapAfter(0) > big) isolated.add(0)
+            if (rows.size >= 5 && gapAfter(0) > big && gapAfter(1) > big) {
+                candidates.add(1)
+                isolated.add(1)
             }
             val l = rows.lastIndex
-            if (l !in candidates && (gapBefore(l) > big || pureNumberOf(rows[l].text) != null)) {
+            if (l !in candidates) {
                 candidates.add(l)
-                if (rows.size >= 5 && (l - 1) !in candidates && gapBefore(l - 1) > big) candidates.add(l - 1)
+                if (gapBefore(l) > big) isolated.add(l)
+                if (rows.size >= 5 && gapBefore(l) > big && (l - 1) !in candidates && gapBefore(l - 1) > big) {
+                    candidates.add(l - 1)
+                    isolated.add(l - 1)
+                }
             }
         } else {
             rows.forEachIndexed { i, r -> if (pureNumberOf(r.text) != null) candidates.add(i) }
         }
-        return Analyzed(rows, candidates, lh)
+        return Analyzed(rows, candidates, isolated, lh)
+    }
+
+    /**
+     * If a stored "page" still holds two columns of text (open book that was not split,
+     * or a piece of the neighbouring page), read the left column first, then the right one,
+     * and drop a small fragment of the neighbouring page.
+     */
+    private fun columnOrder(lines: List<OcrLine>, width: Float): List<List<OcrLine>> {
+        if (lines.size < 8) return listOf(lines)
+        val boxes = lines.map { WordBox(it.left, it.top, it.right, it.bottom) }
+        return when (val d = SpreadSplitter.decide(boxes, width, minBoxes = 8)) {
+            is SplitDecision.Spread -> {
+                val (left, right) = lines.partition { it.centerX < d.gutterX }
+                listOf(left, right)
+            }
+            is SplitDecision.SingleTrimmed ->
+                listOf(lines.filter { it.centerX >= d.keepFrom && it.centerX < d.keepTo })
+            SplitDecision.Single -> listOf(lines)
+        }
     }
 
     /** Merge OCR lines that sit on the same visual row (e.g. "12" left and a header right). */
@@ -185,7 +232,8 @@ object TextCleaner {
                 val overlap = min(gBottom, line.bottom) - max(gTop, line.top)
                 val minH = min(gBottom - gTop, line.height)
                 val disjoint = g.all { it.right <= line.left || it.left >= line.right }
-                if (minH > 0f && overlap > 0.5f * minH && disjoint) {
+                val shortPiece = wordsIn(line.text) <= 5 || g.all { wordsIn(it.text) <= 5 }
+                if (minH > 0f && overlap > 0.5f * minH && disjoint && shortPiece) {
                     g.add(line)
                     continue
                 }
@@ -203,6 +251,8 @@ object TextCleaner {
             )
         }
     }
+
+    private fun wordsIn(text: String): Int = text.trim().split(WHITESPACE).size
 
     private fun buildParagraphs(a: Analyzed, removed: Set<Int>): List<String> {
         val body = a.rows.filterIndexed { i, _ -> i !in removed }
@@ -246,8 +296,8 @@ object TextCleaner {
     private val WHITESPACE = Regex("\\s+")
     private val HYPHENS = charArrayOf('-', '‐', '‑', '¬', '­')
     private val PURE_NUMBER = Regex("^[\\s\\-–—•.·|*]*([0-9lIOo]{1,4})[\\s\\-–—•.·|*]*$")
-    private val LEADING_NUMBER = Regex("^\\s*(\\d{1,4})\\s+\\S.*$")
-    private val TRAILING_NUMBER = Regex("^.*\\S\\s+(\\d{1,4})\\s*$")
+    private val LEADING_NUMBER = Regex("^\\s*(\\d{1,4})\\s*[^\\d\\s].*$")
+    private val TRAILING_NUMBER = Regex("^(?=.*[^\\d\\s\u00B7.\\-]).*?(\\d{1,4})\\s*$")
 
     /** "12", "- 12 -", "l2" (OCR mistake) -> 12. Anything with words -> null. */
     fun pureNumberOf(text: String): Int? {

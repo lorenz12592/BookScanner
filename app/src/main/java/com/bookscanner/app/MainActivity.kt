@@ -132,13 +132,12 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Makes sure the .docx exists (rebuilds it if needed), then runs [action]. */
+    /** Rebuilds the .docx from the stored scans, then runs [action]. */
     private fun withDocx(p: Project, action: () -> Unit) {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                if (!store.localDocx(p).exists()) {
-                    store.exportDocx(p)
-                }
+                // always rebuild, so books scanned with an older version get the newest cleanup
+                store.exportDocx(p)
                 Unit
             }
             action()

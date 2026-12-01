@@ -26,8 +26,8 @@ object SpreadSplitter {
 
     private const val BINS = 160
 
-    fun decide(words: List<WordBox>, imageWidth: Float): SplitDecision {
-        if (words.size < 20 || imageWidth <= 0f) return SplitDecision.Single
+    fun decide(words: List<WordBox>, imageWidth: Float, minBoxes: Int = 20): SplitDecision {
+        if (words.size < minBoxes || imageWidth <= 0f) return SplitDecision.Single
 
         val cover = IntArray(BINS)
         for (w in words) {
@@ -41,8 +41,10 @@ object SpreadSplitter {
         val last = cover.indexOfLast { it > 0 }
         if (first < 0 || last - first < 10) return SplitDecision.Single
 
-        // a few stray boxes may cross the gutter (OCR noise, a page fold)
-        val tolerance = maxOf(0, words.size / 300)
+        // a few stray boxes may cross the gutter (OCR noise, curved spine, slight tilt)
+        val filled = (first..last).map { cover[it] }.filter { it > 0 }.sorted()
+        val typical = if (filled.isEmpty()) 0 else filled[filled.size / 2]
+        val tolerance = maxOf(words.size / 300, (typical * 0.06f).toInt())
 
         var bestStart = -1
         var bestLen = 0
@@ -60,7 +62,7 @@ object SpreadSplitter {
             }
         }
         // the gutter must be at least ~1.5 % of the photo width
-        if (bestStart < 0 || bestLen < 3) return SplitDecision.Single
+        if (bestStart < 0 || bestLen < 2) return SplitDecision.Single
 
         val gutterX = (bestStart + bestLen / 2f) / BINS * imageWidth
         val leftCount = words.count { it.centerX < gutterX }
@@ -68,12 +70,13 @@ object SpreadSplitter {
         val minorShare = min(leftCount, rightCount).toFloat() / words.size
         val gutterPos = gutterX / imageWidth
 
+        val minorCount = min(leftCount, rightCount)
         return when {
-            // both sides carry a real page of text, gutter roughly in the middle
-            minorShare >= 0.2f && gutterPos in 0.25f..0.75f -> SplitDecision.Spread(gutterX)
-            // tiny piece of the other page at the edge: drop it
+            // both sides carry a real page of text: open book
+            minorShare >= 0.25f && gutterPos in 0.2f..0.8f -> SplitDecision.Spread(gutterX)
+            // a piece of the neighbouring page at the edge: drop it
             // (needs a few words, so a lone page number in the margin is kept)
-            minorShare < 0.12f && min(leftCount, rightCount) >= 3 ->
+            minorCount >= 3 ->
                 if (leftCount < rightCount) SplitDecision.SingleTrimmed(gutterX, imageWidth)
                 else SplitDecision.SingleTrimmed(0f, gutterX)
             else -> SplitDecision.Single
